@@ -231,17 +231,30 @@ resources or changing the DOM. It does not expose arbitrary JavaScript, raw
 HTML, scripts, cookies or browser storage. Forms, editable fields, account
 controls and navigation UI are excluded from body text. Privacy filtering is
 conservative and cannot establish whether an arbitrary page is public.
-Ordinary input values and select options are excluded from the capture without
-becoming global redaction terms. The `search` or `hidden` input type alone does
-not establish secrecy. Explicit private or authentication markers still make
-their values sensitive.
+Ordinary input values, textarea defaults and select options are excluded from
+the capture without becoming global redaction terms. The `search` or `hidden`
+input type alone does not establish secrecy. Explicit private or authentication
+markers still make their values sensitive.
+Explicitly private head records are excluded with incomplete field coverage;
+known private attribute values are also redacted if repeated in selected text.
+Public author metadata and section-anchor IDs without sensitive markers do not
+become global secret terms. Fragments are still removed from emitted URLs, and
+authentication or token values in fragments remain protected. The pre-scan
+includes selected root language metadata and URL references embedded in prose,
+including URLs followed by sentence punctuation.
+Secrets are also harvested from the same filtered, assembled body text and
+headings used for output before any returned field is cleaned. Hidden, private
+and control text stays excluded from that assembly; private-value learning is
+a separate bounded pass.
 
 The result contains:
 
 - `features`: `title`, `description`, `canonical`, `lang`, `keywords`, ordered
   `headings` (`level`, `text`) and `visible_text` from the selected article,
   main region or body. These are captured facts; keyword counts, topics and
-  summaries are left to the consumer.
+  summaries are left to the consumer. Inline text nodes preserve word boundaries;
+  HTML block containers, including figures, and explicit line breaks or
+  horizontal rules separate text.
 - `seo`: `robots` and `hreflang` (`lang`, `url`); `social`: allowlisted
   metadata (`name`, `content`); `images`: image URL and alt text with
   `source: "img"`. Images are references only, never binary downloads.
@@ -270,9 +283,13 @@ array alone does not prove absence. Loading, empty content, excluded areas,
 failures and truncation retain incomplete or unknown coverage. If the bounded
 privacy scan cannot finish, extraction fails closed. Consumers must inspect
 coverage before using a capture as complete evidence.
+Loading indicators on the selected region or its ancestors make body coverage
+incomplete, even when the document ready state is `complete`.
 The privacy scan also stops at 500 sensitive values, a sensitive value over
-4,000 characters, an image `srcset` over 4,000 characters, or an individual
-text or metadata value over 40,000 characters.
+4,000 characters, an image `srcset` over 4,000 characters, or a text or metadata
+value over 40,000 characters. Each assembled body text run between block or line
+boundaries and each heading share that 40,000-character scan bound. An incomplete
+scan fails closed before returning selected values.
 
 | Limit | Maximum |
 | --- | ---: |

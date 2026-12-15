@@ -1,109 +1,176 @@
 # Browser Bridge for bb
 
-An optional Chromium extension (Manifest V3) for the Desktop & Browser Agent bb plugin.
-It lets coding agents in bb work in your browser tabs, in
-the background, while you keep using the browser. Works in Brave, Chrome, Edge
-and Chromium on macOS and Linux.
+An optional Chromium extension for the **Desktop & Browser Agent** plugin in
+this contributor-maintained fork. It lets bb agents read and act in background
+tabs while you keep browsing. The extension is unofficial and is not
+affiliated with or endorsed by bb or Cua AI.
 
-An unofficial community extension, not affiliated with or endorsed by bb or
-Cua AI. "bb" in the name only says which app it works with; the icon is this
-project's own.
+[Plugin setup](../README.md#get-started) | [Detailed reference](../docs/REFERENCE.md#browser-extension-optional) | [Extraction tests](../tests/extraction/README.md)
 
 ## How it works
 
-```
-agent ─▶ bb plugin server ─▶ host worker ─▶ Unix socket ─▶ bridge.mjs ─▶ extension ─▶ tab
-                                             (0600, per browser)   (native messaging)   (chrome.debugger)
+```text
+bb agent -> plugin -> host worker -> local messaging bridge -> extension -> tab
 ```
 
-- The plugin's **Install bridge** writes a native messaging host and registers
-  it with each Chromium browser found on the machine. The browser starts it
-  when the extension connects; it listens on a socket only this user can open
-  and relays requests to the extension.
-- Agents may use any tab. Tabs they open with `browser_open` go into a
-  purple tab group named **Agent**. **Pause agents** in the toolbar popup
-  stops them until you resume.
-- Pages are read in an isolated world as a text outline with `[eN]` refs.
-  Clicks, typing and keys go through `chrome.debugger` as trusted input, so
-  they work in background tabs. While attached, the browser shows its
-  debugging bar; closing it pauses agents until you press **Resume** in the
-  popup. The debugger detaches after a minute of inactivity (not while a
-  dialog it reported waits for an answer).
-- A ref stays with its element while the element is unchanged; refs are
-  never reused within a tab. Each action answers with the outline lines it
-  changed, and with any dialog, new tab or file picker it opened. A file
-  picker opened during an agent action is held back for `browser_upload`;
-  outside agent actions pickers open as usual.
-- A purple cursor glides to where an agent clicks, types or chooses an
-  option, with a ripple on each click, and fades after five idle seconds. It
-  is drawn in the page, outside `<body>` and in a closed shadow root, so it
-  never takes a click, page outlines skip it, and agent screenshots leave it
-  out. In a background tab it moves without animating. **Show the agent's
-  cursor** in the popup turns it off.
-- Only `http`, `https` and `about:blank` pages are opened or navigated to.
+The plugin offers the `browser_*` agent tools, selects the thread's machine
+and applies routing and approval settings. Its **Install bridge** action
+registers a native messaging host with detected browsers. The extension
+connects to that host and uses `chrome.debugger` to read and operate tabs.
+Cua Driver is a separate runtime for desktop/window tools; these extension
+calls do not require it.
 
-## Build and load
+- **Browser support:** Chrome, Brave, Edge and Chromium, using Chromium engine 116+.
+  The bridge supports macOS and Linux; macOS is tested, Linux setup is
+  untested, and there is no Windows bridge.
+- **Page interaction:** `browser_read` returns a text outline with `[eN]`
+  element refs, including same-origin frames and open shadow roots. Actions
+  report outline changes, dialogs, new tabs and file pickers. Agents can fill
+  forms, upload files and capture screenshots as well as click and type.
+- **Visible controls:** agent-created tabs go into a purple **Agent** group.
+  The browser shows a debugging bar while attached; closing it pauses agents.
+  **Pause agents** in the popup blocks page reads and actions until resumed.
+  Tab listings and connection status remain available while paused.
+- **Page restrictions:** new URL targets are limited to HTTP, HTTPS and
+  `about:blank`. Browser settings and other extensions' pages are inaccessible.
+
+## Matching fork builds
+
+This fork adds `browser_extract_page`, backed by the extension's fixed
+`extract_page` method. Use the plugin and extension from the same fork source
+ref. A plugin build or update does not rebuild or activate an unpacked
+extension in your browser.
+
+Do not assume a Chrome Web Store copy or an older build implements this
+method. Upstream's optional metadata on `browser_read` is a separate interface.
+If a call returns `unknown_method`, check which extension build is connected,
+rebuild this fork's extension and reload the unpacked copy. A version label or
+a connected popup alone does not establish extraction support.
+
+## Build and activate
+
+From the repository root, with dependencies already installed, use the same
+Node.js and pnpm requirements as the [plugin's local builds](../README.md#local-builds).
+The repository declares npm workspaces; a clean pnpm dependency setup has not
+been verified. This existing-dependencies recipe builds the extension without
+pnpm workspace conversion or automatic dependency installation:
 
 ```sh
-npm install                 # from the repository root (npm workspace)
-npm run build:extension     # writes browser-extension/dist
+PATH="$PWD/node_modules/.bin:$PATH" \
+  pnpm --ignore-workspace --config.verifyDepsBeforeRun=false \
+  --dir browser-extension run build
 ```
 
-Open `brave://extensions` or `chrome://extensions`, turn on Developer mode,
-choose **Load unpacked**, and pick `browser-extension/dist`. The manifest's
-`key` pins the unpacked id to `apeidchlabamkkpmahikoiingkhdcagf`, which the
-bridge's `allowed_origins` names. Then, in bb under **Settings → Plugins → Desktop & Browser Agent**, turn on
-**Offer browser_* tools (extension)** in the **Browser extension** card and
-install the bridge there.
+The output is `browser-extension/dist`, including the compiled service worker,
+page helpers, popup and copied manifest/icons.
 
-`npm run test:browser` (from the root, after the build) runs the extension end
-to end in a throwaway headless Chromium profile.
+1. Set up the matching fork plugin using the [root guide](../README.md#install-the-plugin).
+   In **Settings > Plugins > Desktop & Browser Agent > Browser extension**,
+   enable **Offer browser_* tools (extension)** and select **Install bridge**
+   on the machine running the thread.
+2. Open `chrome://extensions`, `brave://extensions` or `edge://extensions`.
+   Enable **Developer mode**, select **Load unpacked**, and choose this
+   checkout's `browser-extension/dist`. Disable any Web Store copy while using
+   the unpacked build. Its pinned ID is `apeidchlabamkkpmahikoiingkhdcagf`.
+3. Confirm that the extension popup reports **Connected to bb** and the bb
+   Browser extension card lists the browser. Route the intended provider to
+   **Cua Driver** under **Provider overrides**; providers routed to their own
+   tools or **off** receive none of this plugin's tools. Start a new provider
+   session to load the tool set.
+4. On an authorized public page, use `browser_tabs` to find its tab ID and
+   call `browser_extract_page` to check that the loaded build handles extraction.
+
+After extension source changes, rerun the build and reload the unpacked
+extension on its extensions page. For a Git-installed plugin, use
+`bb plugin update desktop-browser-agent` after changes reach its tracked ref.
+For a plugin installed from the actual local checkout with `bb plugin install .`,
+rebuild the plugin and run `bb plugin reload desktop-browser-agent`.
+Start a new provider session for tool or instruction changes. These steps are
+manual activation guidance; a successful build alone does not confirm them.
+
+## Structured public-page extraction
+
+These are agent tool calls. Replace `123` with a tab ID returned by
+`browser_tabs`; add `browser` if several browsers are connected.
+
+```text
+browser_tabs {}
+browser_read {"tab_id":123}
+browser_extract_page {"tab_id":123}
+```
+
+Use extraction only on public pages you are authorized to inspect. It reads
+the top document and selects an article, main region or body for visible text,
+ordered headings and image references. It also returns SEO/social metadata,
+capture time, sanitized URL provenance and field coverage. It excludes frames
+and shadow roots. It does not navigate, fetch resources, return raw HTML,
+cookies or storage, or accept arbitrary scripts. Images are URL/alt-text
+references, not downloads. Optional `requested_url` records caller provenance,
+not a verified redirect chain.
+
+| Limit | Maximum |
+| --- | ---: |
+| Serialized JSON | 60,000 characters |
+| Visible text | 40,000 characters |
+| Individual text value / URL | 2,000 / 4,000 characters |
+| Head nodes / body nodes | 500 / 20,000 |
+| Headings | 200 |
+| Images / social entries / hreflang entries | 100 each |
+
+Check `status`, `coverage`, `truncated`, `redactions` and `errors` before using
+results. Each field reports `present`, `not_present` or `unknown`, plus
+`complete` and reasons. An empty field alone does not prove absence. A capture
+can be partial because of loading, exclusions or limits; an incomplete privacy
+scan fails closed. See the [full extraction contract](../docs/REFERENCE.md#structured-public-page-facts)
+for field definitions, exclusions and scan bounds.
 
 ## Permissions
 
-| Permission | Why |
+| Permission | Purpose |
 | --- | --- |
-| `debugger` | Trusted clicks, hovers, typing and keys, screenshots, and answering a page's dialogs, in background tabs |
-| `nativeMessaging` | Talk to the bridge that bb installs on the same machine |
-| `tabs`, `tabGroups` | List and open tabs, and group the tabs agents open |
-| `storage` | Remember whether agents are paused and whether to show their cursor |
-| `alarms` | Reconnect to the bridge after bb or the browser restarts |
-| `file:///*` host access | Attach a file an agent uploads to a page's file input. The browser allows it only once you turn on **Allow access to file URLs**; the extension never opens or reads `file://` pages |
+| `debugger` | Read page state, deliver input, capture screenshots and answer dialogs in background tabs |
+| `nativeMessaging` | Connect to the plugin's bridge on the browser's machine |
+| `tabs`, `tabGroups` | List/open tabs and group agent-created tabs |
+| `storage` | Save pause and cursor preferences |
+| `alarms` | Reconnect to the bridge |
+| `file:///*` host access | Attach local files to a page's file input; uploads require **Allow access to file URLs** in the extension's details |
 
-**Privacy.** The extension makes no network requests of its own, has no
-analytics, and collects nothing for its developer. It hands page text, tab
-titles and URLs, and screenshots only to the bb agent on the same computer
-that asked for them, through the local bridge. That agent is a coding agent
-the user runs, and it sends what it reads to the AI model provider the user
-chose in bb (such as Anthropic or OpenAI), under that provider's terms. A file
-an agent uploads goes only to the page whose file input it fills. Data
-is not sold or used for anything but the agent's task. **Pause agents** in
-the popup stops all access.
+The extension does not open or read `file://` pages. Upload paths are checked
+on the thread's machine before being passed to the browser. Files attached to
+a website are available to that website.
 
-## Publishing to the Chrome Web Store
+**Privacy.** Page text, tab titles/URLs and screenshots return through bb to
+the requesting agent and may be sent to its configured AI provider. The native
+host is registered for configured extension IDs, and socket permissions limit
+local access to the same operating-system user.
 
-```sh
-npm run package --workspace browser-extension   # browser-bridge-for-bb-<version>.zip, without "key"
-```
+Extraction filters form values and regions recognized as private, and
+sanitizes URL credentials, fragments and sensitive parameters. These heuristics
+cannot establish that every page is public or guarantee removal of all
+sensitive content. They apply to extraction; other browser tools can read or
+operate the authorized signed-in pages you give them. See the
+[plugin safety model](../docs/REFERENCE.md#permissions-and-safety) for routing,
+optional approvals and their limits.
 
-The store item is [`aaidacbpcgjigclcoffjlcpnkmpnpgcc`](https://chromewebstore.google.com/detail/aaidacbpcgjigclcoffjlcpnkmpnpgcc);
-`EXTENSION_IDS` in `src/links.ts` lists it next to the unpacked id, so
-the bridge's native messaging manifests allow both. Bump
-`version` in `static/manifest.json` and `package.json` together.
+## Testing and packaging
 
-The store listing text, permission reasons and privacy answers are in
-[`store/LISTING.md`](store/LISTING.md), with the 1280x800 screenshots
-(`node scripts/render-screenshot.mjs <chrome-headless-shell>` renders them).
+The [test guide](../tests/extraction/README.md) explains behavior groups, run
+commands and what unit/browser checks establish. The
+[fixtures and demo data index](../tests/extraction/fixtures/README.md) maps the
+saved example pages to tests.
 
-Later versions go out through `.github/workflows/publish-extension.yml`: bump
-the version, commit, and push a tag `extension-v<version>` (plugin releases use
-`v*`). The workflow checks the tag against both files, packages the zip and
-uploads it with the repository secrets `EXTENSION_ID`, `PUBLISHER_ID`,
-`CLIENT_ID`, `CLIENT_SECRET` and `REFRESH_TOKEN` (a Chrome Web Store API OAuth
-client of the publisher account). A manual run (Actions → publish-extension →
-Run workflow) builds the chosen branch or tag and can upload a draft without
-submitting it for review.
+Browser tests use a throwaway Chromium profile, local fixture pages and a
+temporary bridge. Their results cover the checked fixture flows; they do not
+confirm activation in a personal browser profile, compatibility with every
+site or Chrome Web Store publication.
 
-Icons are in `static/icons`;
-`icon.svg` is the source, and `node scripts/render-icons.mjs <chrome-headless-shell>`
-renders the PNGs.
+After building, run `node browser-extension/scripts/package.mjs` from the
+repository root to create `browser-extension/browser-bridge-for-bb-<version>.zip`.
+The script uses `zip` and removes the development manifest key from the archive.
+It does not upload or activate the extension. Store listing assets are in
+[store/LISTING.md](store/LISTING.md); the
+[publication workflow](../.github/workflows/publish-extension.yml) requires
+publisher configuration and credentials.
+
+[MIT license](../LICENSE). See [third-party notices](../NOTICE.md) for upstream
+attribution, the separate Cua Driver runtime and branding.
