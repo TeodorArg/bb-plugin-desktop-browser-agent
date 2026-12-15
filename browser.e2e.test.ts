@@ -179,7 +179,7 @@ describe.skipIf(!enabled)("agent browser bridge end to end", () => {
     expect(status.cursor).toBe(true);
   });
 
-  it("extracts fixed public DOM facts through the extension without changing the page", async () => {
+  it("extracts fixed public DOM facts through the extension and preserves excluded editable content", async () => {
     const opened = await call("open", { url: `${base}/article` });
     const articleTab = opened.tab_id as number;
     try {

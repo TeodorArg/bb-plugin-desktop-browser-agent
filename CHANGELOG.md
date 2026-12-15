@@ -10,6 +10,15 @@
 - Public input values and select options no longer cause matching page URLs
   or article text to be redacted. Explicitly private and authentication fields
   remain filtered.
+- Fixed private head records and repeated private image attributes escaping
+  extraction. Excluded fields report incomplete coverage. URL secret harvesting
+  now covers sentence punctuation and root language metadata without treating
+  public section anchors, textarea defaults or author metadata as secrets.
+  Harvesting uses filtered, assembled text before cleaning returned fields, so
+  excluded inline nodes cannot hide a token from earlier metadata.
+- Extraction now recognizes loading state on article ancestors and preserves
+  words split by inline markup while separating block text, figures, horizontal
+  rules and line breaks.
 
 ## 0.5.9 - 2026-12-07
 

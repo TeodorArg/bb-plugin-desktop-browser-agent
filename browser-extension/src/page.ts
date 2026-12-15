@@ -803,17 +803,22 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
       url.searchParams.forEach((value, key) => { if (sensitiveName.test(key)) remember(value); });
       if (url.hash) {
         const fragment = url.hash.slice(1);
-        remember(fragment);
-        try { remember(decodeURIComponent(fragment)); } catch { /* The raw fragment is still excluded. */ }
         new URLSearchParams(fragment.replace(/^.*\?/, "")).forEach((value, key) => { if (sensitiveName.test(key)) remember(value); });
-        if (sensitiveName.test(fragment)) remember(fragment);
+        if (sensitiveName.test(fragment)) {
+          remember(fragment);
+          try { remember(decodeURIComponent(fragment)); } catch { /* The raw fragment is still excluded. */ }
+        }
       }
     } catch { /* Invalid references are excluded when emitted. */ }
   };
   const inspectTextUrls = (raw: string | null): void => {
     if (!raw) return;
     if (raw.length > limits.text_chars) { privacyComplete = false; return; }
-    for (const match of raw.matchAll(/https?:\/\/[^\s<>"']+/gi)) inspectUrl(match[0]);
+    for (const match of raw.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+      inspectUrl(match[0]);
+      const proseUrl = match[0].replace(/[.,;:!?)}\]]+$/, "");
+      if (proseUrl !== match[0]) inspectUrl(proseUrl);
+    }
   };
   const tagName = (element: Element): string => element.tagName.toUpperCase();
   const excludedSubtree = (element: Element): boolean => /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|CANVAS)$/.test(tagName(element));
@@ -822,26 +827,32 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
     return /(?:^|[\s_-])(?:account|profile|user-menu|user-info|personal|private|auth|login|signin|sign-in|logout|signout|dashboard)(?:$|[\s_-])/i.test(identity);
   };
   const secretRegion = (element: Element): boolean =>
-    tagName(element) === "TEXTAREA" || element.hasAttribute("contenteditable") || element.hasAttribute("data-private") || privateElement(element) ||
-    /(?:^|[\s_.:-])(?:auth|authentication|authorization|token|secret|password|passwd|credential|credentials|session|csrf|xsrf|api[ _-]?key|signature|signed|jwt|oauth|nonce)(?:$|[\s_.:-])/i.test([element.getAttribute("name"), element.id, element.getAttribute("type"), element.getAttribute("autocomplete")].join(" ").replace(/([a-z0-9])([A-Z])/g, "$1 $2"));
+    element.hasAttribute("contenteditable") || element.hasAttribute("data-private") || privateElement(element) ||
+    /(?:^|[\s_.:-])(?:auth|authentication|authorization|token|secret|password|passwd|credential|credentials|session|csrf|xsrf|api[ _-]?key|signature|signed|jwt|oauth|nonce)(?:$|[\s_.:-])/i.test([element.getAttribute("name"), element.getAttribute("property"), element.id, element.getAttribute("type"), element.getAttribute("autocomplete")].join(" ").replace(/([a-z0-9])([A-Z])/g, "$1 $2"));
+  const privateContext = (element: Element): boolean => {
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) if (secretRegion(ancestor)) return true;
+    return false;
+  };
   const sensitiveElement = (element: Element): boolean =>
-    /^(FORM|INPUT|TEXTAREA|SELECT|OPTION)$/.test(tagName(element)) || element.hasAttribute("contenteditable") || element.hasAttribute("data-private") || privateElement(element) ||
+    /^(FORM|INPUT|TEXTAREA|SELECT|OPTION)$/.test(tagName(element)) || secretRegion(element) ||
     /^(?:textbox|combobox|searchbox|listbox)$/.test(element.getAttribute("role") ?? "");
   const forbidden = (element: Element): boolean =>
-    /^(FORM|INPUT|TEXTAREA|SELECT|OPTION|BUTTON|NAV|HEADER|FOOTER|ASIDE|DIALOG)$/.test(tagName(element)) ||
-    element.hasAttribute("contenteditable") || element.hasAttribute("data-private") || privateElement(element) ||
-    /^(?:navigation|dialog|menu|menubar|button|textbox|combobox|searchbox|listbox|checkbox|radio|switch)$/.test(element.getAttribute("role") ?? "");
+    sensitiveElement(element) || /^(BUTTON|NAV|HEADER|FOOTER|ASIDE|DIALOG)$/.test(tagName(element)) ||
+    /^(?:navigation|dialog|menu|menubar|button|checkbox|radio|switch)$/.test(element.getAttribute("role") ?? "");
   const hidden = (element: Element): boolean => {
     if (element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true") return true;
     const style = getComputedStyle(element);
     return style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse";
   };
+  const textBlock = (node: Node): Element | null => node.parentElement?.closest("p,div,section,article,main,header,footer,nav,aside,h1,h2,h3,h4,h5,h6,li,blockquote,tr,td,th,pre,dt,dd,dl,ul,ol,table,address,figure,figcaption,fieldset,legend,details,summary,menu") ?? null;
   let privacyComplete = true;
   // Scan first so a secret repeated before its form, account region or URL is still removed.
   const scan = (root: Element | null, cap: number): void => {
     if (!root) return;
-    const stack: Array<{ node: Node; private: boolean }> = [{ node: root, private: false }];
+    const stack: Array<{ node: Node; private: boolean }> = [{ node: root, private: privateContext(root) }];
     let visited = 0;
+    let urlText = "";
+    let urlBlock: Element | null = null;
     while (stack.length > 0) {
       if (++visited > cap) { privacyComplete = false; break; }
       const { node, private: inherited } = stack.pop()!;
@@ -850,7 +861,8 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
         const element = node as Element;
         isPrivate ||= secretRegion(element);
         if (excludedSubtree(element)) continue;
-        if (tagName(element) === "META" && sensitiveName.test(element.getAttribute("name") ?? element.getAttribute("property") ?? "")) remember(element.getAttribute("content"));
+        if (tagName(element) === "BR" || tagName(element) === "HR") { inspectTextUrls(urlText); urlText = ""; }
+        if (isPrivate) for (const attr of ["content", "alt", "href", "src", "lang", "hreflang"]) remember(element.getAttribute(attr));
         const controlTag = tagName(element);
         if (isPrivate && /^(INPUT|TEXTAREA|SELECT|OPTION)$/.test(controlTag)) remember((element as HTMLInputElement).value);
         for (const attr of ["href", "src", "content", "action"]) inspectUrl(element.getAttribute(attr));
@@ -862,7 +874,11 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
           else for (const candidate of srcset.split(",")) inspectUrl(candidate.trim().split(/\s+/)[0] ?? null);
         }
       } else if (node.nodeType === Node.TEXT_NODE) {
-        inspectTextUrls(node.textContent);
+        const block = textBlock(node);
+        if (block !== urlBlock) { inspectTextUrls(urlText); urlText = ""; urlBlock = block; }
+        const value = node.textContent ?? "";
+        if (urlText.length + value.length > limits.text_chars) { privacyComplete = false; return; }
+        urlText += value;
         if (isPrivate) remember(node.textContent?.trim() ?? null);
       }
       for (let child = node.lastChild; child; child = child.previousSibling) {
@@ -870,8 +886,10 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
         stack.push({ node: child, private: isPrivate });
       }
     }
+    inspectTextUrls(urlText);
   };
   inspectUrl(options.requested_url ?? null); inspectUrl(document.URL); inspectUrl(location.href);
+  inspectTextUrls(document.documentElement.lang);
   scan(document.head, limits.head_nodes); scan(document.body, limits.body_nodes);
   const clean = (raw: string, field: string, cap = limits.value_chars): string => {
     let value = raw;
@@ -906,42 +924,11 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
   let headComplete = true;
   let bodyComplete = true;
   const privatePage = /\/(?:account|profile|login|signin|sign-in|dashboard|admin)(?:\/|$)/i.test(location.pathname);
-  if (!privacyComplete || privatePage) {
-    result.errors.push(privatePage ? "private_page_excluded" : "privacy_scan_limit");
-    result.truncated = !privacyComplete;
-    for (const field of fields) mark(field, privatePage ? "private_page_excluded" : "privacy_scan_incomplete");
-    headComplete = bodyComplete = false;
-  } else {
-    result.provenance.requested_url = options.requested_url === undefined ? null : safeUrl(options.requested_url, "requested_url");
-    result.provenance.document_url = safeUrl(document.URL, "document_url");
-    result.provenance.final_url = safeUrl(location.href, "final_url");
-    result.features.title = clean(document.title, "title") || null;
-    result.features.lang = clean(document.documentElement.lang, "lang") || null;
-    const socialNames = new Set(["og:title", "og:description", "og:type", "og:url", "og:site_name", "og:locale", "og:image", "og:image:url", "og:image:secure_url", "og:image:alt", "twitter:card", "twitter:title", "twitter:description", "twitter:image", "twitter:image:alt", "article:published_time", "article:modified_time", "article:section", "article:tag"]);
-    const nodes = document.head ? document.createTreeWalker(document.head, NodeFilter.SHOW_ELEMENT) : null;
-    let count = 0;
-    for (let element = nodes?.nextNode() as Element | null; element; element = nodes!.nextNode() as Element | null) {
-      if (++count > limits.head_nodes) { headComplete = false; result.truncated = true; break; }
-      if (tagName(element) === "META") {
-        const name = (element.getAttribute("name") ?? element.getAttribute("property") ?? "").toLowerCase();
-        const raw = element.getAttribute("content") ?? "";
-        if (name === "description" || name === "keywords") result.features[name] ??= clean(raw, name) || null;
-        else if (name === "robots") result.seo.robots ??= clean(raw, name) || null;
-        else if (socialNames.has(name)) {
-          if (result.social.length >= limits.social) { mark("social", "item_limit"); result.truncated = true; continue; }
-          const content = /^(?:og:url|og:image(?::(?:url|secure_url))?|twitter:image)$/.test(name) ? safeUrl(raw, "social") : clean(raw, "social");
-          if (content) result.social.push({ name, content });
-        }
-      } else if (tagName(element) === "LINK") {
-        const rel = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
-        if (rel.includes("canonical")) result.features.canonical ??= safeUrl(element.getAttribute("href") ?? "", "canonical");
-        if (rel.includes("alternate") && element.hasAttribute("hreflang")) {
-          if (result.seo.hreflang.length >= limits.hreflang) { mark("hreflang", "item_limit"); result.truncated = true; continue; }
-          const url = safeUrl(element.getAttribute("href") ?? "", "hreflang");
-          if (url) result.seo.hreflang.push({ lang: clean(element.getAttribute("hreflang") ?? "", "hreflang"), url });
-        }
-      }
-    }
+  const text: string[] = [];
+  const headingText = new Map<Element, string>();
+  const rawImages: Result["images"] = [];
+  // Assemble eligible text before cleaning any field: excluded inline content can hide a URL's sensitive key.
+  if (privacyComplete && !privatePage) {
     const eligible = (element: Element): boolean => {
       for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) if (excludedSubtree(ancestor) || forbidden(ancestor) || hidden(ancestor)) return false;
       return true;
@@ -956,9 +943,20 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
     }
     root ??= main ?? (document.body && eligible(document.body) ? document.body : null);
     result.scope.body = !root ? "none" : tagName(root) === "ARTICLE" ? "article" : root.matches("main,[role=main]") ? "main" : "body";
-    const text: string[] = [];
-    const headingText = new Map<Element, string[]>();
+    for (let ancestor = root?.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor.getAttribute("aria-busy") === "true" || ancestor.getAttribute("role") === "progressbar") for (const field of bodyFields) mark(field, "loading_indicator");
+    }
     let chars = 0;
+    let previousBlock: Element | null = null;
+    let urlText = "";
+    const appendText = (value: string): void => {
+      if (value === "\n") { inspectTextUrls(urlText); urlText = ""; }
+      else if (urlText.length + value.length > limits.text_chars) privacyComplete = false;
+      else urlText += value;
+      const remaining = limits.text_chars - chars;
+      if (value.length > remaining) { mark("visible_text", "text_limit"); result.truncated = true; }
+      if (remaining > 0) { const part = value.slice(0, remaining); text.push(part); chars += part.length; }
+    };
     const stack: Node[] = root ? [root] : [];
     let visited = 0;
     while (stack.length > 0) {
@@ -974,27 +972,34 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
           continue;
         }
         if (excludedSubtree(element) || forbidden(element) || hidden(element)) continue;
+        if (tagName(element) === "BR" || tagName(element) === "HR") {
+          appendText("\n");
+          const heading = element.closest("h1,h2,h3,h4,h5,h6");
+          if (heading && headingText.has(heading)) headingText.set(heading, headingText.get(heading)! + " ");
+        }
         if (/^H[1-6]$/.test(tagName(element))) {
           if (headingText.size >= limits.headings) { mark("headings", "item_limit"); result.truncated = true; }
-          else headingText.set(element, []);
+          else headingText.set(element, "");
         }
         if (tagName(element) === "IMG") {
-          if (result.images.length >= limits.images) { mark("images", "item_limit"); result.truncated = true; }
-          else {
-            const image = element as HTMLImageElement;
-            const url = safeUrl(image.currentSrc || image.getAttribute("src") || "", "images");
-            if (url) result.images.push({ url, alt: clean(image.alt, "images"), source: "img" });
-          }
+          const image = element as HTMLImageElement;
+          rawImages.push({ url: image.currentSrc || image.getAttribute("src") || "", alt: image.alt, source: "img" });
         }
       } else if (node.nodeType === Node.TEXT_NODE) {
-        const value = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+        const value = (node.textContent ?? "").replace(/\s+/g, " ");
         if (value) {
-          const cleanText = clean(value, "visible_text", limits.text_chars);
-          const remaining = limits.text_chars - chars;
-          if (cleanText.length > remaining) { mark("visible_text", "text_limit"); result.truncated = true; }
-          if (remaining > 0) { const part = cleanText.slice(0, remaining); text.push(part); chars += part.length + 1; }
+          if (value.trim()) {
+            const block = textBlock(node);
+            if (block !== previousBlock && text.length) appendText("\n");
+            previousBlock = block;
+          }
+          appendText(value);
           const heading = node.parentElement?.closest("h1,h2,h3,h4,h5,h6");
-          if (heading && headingText.has(heading)) headingText.get(heading)!.push(clean(value, "headings"));
+          if (heading && headingText.has(heading)) {
+            const previous = headingText.get(heading)!;
+            if (previous.length + value.length > limits.text_chars) privacyComplete = false;
+            else headingText.set(heading, previous + value);
+          }
         }
       }
       for (let child = node.lastChild; child; child = child.previousSibling) {
@@ -1002,8 +1007,62 @@ export function extractPage(options: { tab_id: number; requested_url?: string })
         stack.push(child);
       }
     }
-    result.features.visible_text = text.join("\n").slice(0, limits.text_chars);
-    result.features.headings = Array.from(headingText, ([element, pieces]) => ({ level: Number(tagName(element)[1]), text: clean(pieces.join(" "), "headings") })).filter((heading) => heading.text !== "");
+    inspectTextUrls(urlText);
+    for (const value of headingText.values()) inspectTextUrls(value);
+  }
+  if (!privacyComplete || privatePage) {
+    result.errors.push(privatePage ? "private_page_excluded" : "privacy_scan_limit");
+    result.truncated = !privacyComplete;
+    for (const field of fields) mark(field, privatePage ? "private_page_excluded" : "privacy_scan_incomplete");
+    headComplete = bodyComplete = false;
+  } else {
+    result.provenance.requested_url = options.requested_url === undefined ? null : safeUrl(options.requested_url, "requested_url");
+    result.provenance.document_url = safeUrl(document.URL, "document_url");
+    result.provenance.final_url = safeUrl(location.href, "final_url");
+    const title = document.head?.querySelector("title");
+    if (title && privateContext(title)) mark("title", "private_regions_excluded");
+    else result.features.title = clean(document.title, "title") || null;
+    if (privateContext(document.documentElement)) mark("lang", "private_regions_excluded");
+    else result.features.lang = clean(document.documentElement.lang, "lang") || null;
+    const socialNames = new Set(["og:title", "og:description", "og:type", "og:url", "og:site_name", "og:locale", "og:image", "og:image:url", "og:image:secure_url", "og:image:alt", "twitter:card", "twitter:title", "twitter:description", "twitter:image", "twitter:image:alt", "article:published_time", "article:modified_time", "article:section", "article:tag"]);
+    const nodes = document.head ? document.createTreeWalker(document.head, NodeFilter.SHOW_ELEMENT) : null;
+    let count = 0;
+    for (let element = nodes?.nextNode() as Element | null; element; element = nodes!.nextNode() as Element | null) {
+      if (++count > limits.head_nodes) { headComplete = false; result.truncated = true; break; }
+      if (tagName(element) === "META") {
+        const name = (element.getAttribute("name") ?? element.getAttribute("property") ?? "").toLowerCase();
+        const raw = element.getAttribute("content") ?? "";
+        const field = name === "description" || name === "keywords" || name === "robots" ? name : socialNames.has(name) ? "social" : null;
+        if (field && privateContext(element)) { mark(field, "private_regions_excluded"); continue; }
+        if (name === "description" || name === "keywords") result.features[name] ??= clean(raw, name) || null;
+        else if (name === "robots") result.seo.robots ??= clean(raw, name) || null;
+        else if (socialNames.has(name)) {
+          if (result.social.length >= limits.social) { mark("social", "item_limit"); result.truncated = true; continue; }
+          const content = /^(?:og:url|og:image(?::(?:url|secure_url))?|twitter:image)$/.test(name) ? safeUrl(raw, "social") : clean(raw, "social");
+          if (content) result.social.push({ name, content });
+        }
+      } else if (tagName(element) === "LINK") {
+        const rel = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+        if (privateContext(element)) {
+          if (rel.includes("canonical")) mark("canonical", "private_regions_excluded");
+          if (rel.includes("alternate") && element.hasAttribute("hreflang")) mark("hreflang", "private_regions_excluded");
+          continue;
+        }
+        if (rel.includes("canonical")) result.features.canonical ??= safeUrl(element.getAttribute("href") ?? "", "canonical");
+        if (rel.includes("alternate") && element.hasAttribute("hreflang")) {
+          if (result.seo.hreflang.length >= limits.hreflang) { mark("hreflang", "item_limit"); result.truncated = true; continue; }
+          const url = safeUrl(element.getAttribute("href") ?? "", "hreflang");
+          if (url) result.seo.hreflang.push({ lang: clean(element.getAttribute("hreflang") ?? "", "hreflang"), url });
+        }
+      }
+    }
+    for (const image of rawImages) {
+      if (result.images.length >= limits.images) { mark("images", "item_limit"); result.truncated = true; break; }
+      const url = safeUrl(image.url, "images");
+      if (url) result.images.push({ ...image, url, alt: clean(image.alt, "images") });
+    }
+    result.features.visible_text = clean(text.join("").replace(/ *\n */g, "\n").replace(/\n+/g, "\n"), "visible_text", limits.text_chars);
+    result.features.headings = Array.from(headingText, ([element, value]) => ({ level: Number(tagName(element)[1]), text: clean(value, "headings") })).filter((heading) => heading.text !== "");
     if (!result.features.visible_text || /^(?:loading[.\s…]*|please wait[.\s…]*)$/i.test(result.features.visible_text)) {
       for (const field of bodyFields) mark(field, "empty_or_loading_body");
     }
