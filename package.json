@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-desktop-browser-agent",
-  "version": "0.5.9",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "bb": ">=0.39",
@@ -49,9 +49,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/qwadrox/bb-plugin-desktop-browser-agent.git"
+    "url": "git+https://github.com/TeodorArg/bb-plugin-desktop-browser-agent.git"
   },
-  "homepage": "https://github.com/qwadrox/bb-plugin-desktop-browser-agent#readme",
+  "homepage": "https://github.com/TeodorArg/bb-plugin-desktop-browser-agent#readme",
   "keywords": [
     "bb-plugin",
     "computer-use",
