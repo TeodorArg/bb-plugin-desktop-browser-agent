@@ -1,11 +1,19 @@
 # Browser Bridge for bb
 
+[![Chromium engine: 116+](https://img.shields.io/badge/Chromium_engine-116%2B-2563eb)](static/manifest.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-15803d)](../LICENSE)
+
 An optional Chromium extension for the **Desktop & Browser Agent** plugin in
 this contributor-maintained fork. It lets bb agents read and act in background
 tabs while you keep browsing. The extension is unofficial and is not
 affiliated with or endorsed by bb or Cua AI.
 
 [Plugin setup](../README.md#get-started) | [Detailed reference](../docs/REFERENCE.md#browser-extension-optional) | [Extraction tests](../tests/extraction/README.md)
+
+| Component | Version in [v0.6.0](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/tag/v0.6.0) | Get it |
+| --- | --- | --- |
+| Desktop & Browser Agent plugin | **0.6.0** | [Matching plugin install](../README.md#install-the-plugin) |
+| Browser Bridge for bb extension | **0.3.0** | [Built unpacked ZIP](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/browser-bridge-for-bb-0.3.0-unpacked.zip) |
 
 ## How it works
 
@@ -43,13 +51,58 @@ extension in your browser.
 
 Do not assume a Chrome Web Store copy or an older build implements this
 method. Upstream's optional metadata on `browser_read` is a separate interface.
-If a call returns `unknown_method`, check which extension build is connected,
-rebuild this fork's extension and reload the unpacked copy. A version label or
-a connected popup alone does not establish extraction support.
+If a call returns `unknown_method`, check which extension build is connected
+and follow the release download or source activation steps below. A version
+label or a connected popup alone does not establish extraction support.
+
+## Release download
+
+Get `browser-bridge-for-bb-0.3.0-unpacked.zip` and
+[SHA256SUMS](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/SHA256SUMS)
+from the [v0.6.0 release](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/tag/v0.6.0),
+the first GitHub release of this contributor-maintained fork. This asset
+contains the built extension; no Node.js setup or build is required to use it.
+GitHub's automatic **Source code (zip)** is the repository source and requires
+a build before its extension can be loaded.
+
+Extract the asset into a stable folder, with `manifest.json` directly inside.
+Its retained manifest key preserves ID `apeidchlabamkkpmahikoiingkhdcagf`, which
+the native bridge accepts. Do not change that key. See
+[Chrome's extension ID documentation](https://developer.chrome.com/docs/extensions/reference/manifest/key).
+
+For a first install, open `chrome://extensions`, enable **Developer mode**,
+choose **Load unpacked**, and select that folder. Then follow the plugin/bridge
+activation steps below. Keep any Web Store copy disabled while using this fork.
+
+### Upgrade an existing unpacked installation
+
+1. Open `chrome://extensions` and find **Browser Bridge for bb**, ID
+   `apeidchlabamkkpmahikoiingkhdcagf`. Keep the folder originally selected with
+   **Load unpacked** as the installation path.
+2. Download the new `-unpacked.zip` asset from the release and extract it
+   separately.
+3. Replace the contents of the existing loaded folder with the extracted
+   files. Keep `manifest.json` at that folder's root, not inside a nested
+   version folder. Retain the supplied manifest key.
+4. Click **Reload** on the existing extension card. Confirm the displayed
+   extension version is **0.3.0**.
+5. Open its popup and check **Connected to bb**. Use the matching plugin
+   **0.6.0** and check `browser_extract_page` on an authorized public page.
+
+Replacing files in the same folder and reloading is the normal upgrade path;
+it keeps the existing extension entry. See
+[Chrome's loading and reloading guide](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#reload-the-extension).
+
+**Changing paths intentionally:** remove the old unpacked entry before using
+**Load unpacked** for a different folder. The supplied key keeps the ID the
+same; do not try to maintain two loaded locations for it. Removing the entry
+clears local extension preferences, including pause/cursor settings. See
+[Chrome's local storage behavior](https://developer.chrome.com/docs/extensions/reference/api/storage#storage-areas).
 
 ## Build and activate
 
-From the repository root, with dependencies already installed, use the same
+The release ZIP needs no build. For a source checkout, work from the repository
+root with dependencies already installed and use the same
 Node.js and pnpm requirements as the [plugin's local builds](../README.md#local-builds).
 The repository declares npm workspaces; a clean pnpm dependency setup has not
 been verified. This existing-dependencies recipe builds the extension without
@@ -70,8 +123,10 @@ page helpers, popup and copied manifest/icons.
    on the machine running the thread.
 2. Open `chrome://extensions`, `brave://extensions` or `edge://extensions`.
    Enable **Developer mode**, select **Load unpacked**, and choose this
-   checkout's `browser-extension/dist`. Disable any Web Store copy while using
-   the unpacked build. Its pinned ID is `apeidchlabamkkpmahikoiingkhdcagf`.
+   checkout's `browser-extension/dist`, or the extracted release folder for a
+   first release install. Existing installations should use the upgrade steps
+   above. Disable any Web Store copy while using the fork build. Its pinned ID
+   is `apeidchlabamkkpmahikoiingkhdcagf`.
 3. Confirm that the extension popup reports **Connected to bb** and the bb
    Browser extension card lists the browser. Route the intended provider to
    **Cua Driver** under **Provider overrides**; providers routed to their own
@@ -164,10 +219,13 @@ temporary bridge. Their results cover the checked fixture flows; they do not
 confirm activation in a personal browser profile, compatibility with every
 site or Chrome Web Store publication.
 
-After building, run `node browser-extension/scripts/package.mjs` from the
-repository root to create `browser-extension/browser-bridge-for-bb-<version>.zip`.
-The script uses `zip` and removes the development manifest key from the archive.
-It does not upload or activate the extension. Store listing assets are in
+After building, run `node browser-extension/scripts/package.mjs --unpacked`
+from the repository root to create
+`browser-extension/browser-bridge-for-bb-0.3.0-unpacked.zip`. The script uses
+`zip`, places `manifest.json` at the archive root and retains the pinned key.
+Without `--unpacked`, it creates the separate Store-oriented
+`browser-bridge-for-bb-0.3.0.zip` with the key removed. Neither mode uploads or
+activates the extension. Store listing assets are in
 [store/LISTING.md](store/LISTING.md); the
 [publication workflow](../.github/workflows/publish-extension.yml) requires
 publisher configuration and credentials.

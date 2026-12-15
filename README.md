@@ -1,16 +1,25 @@
 # Desktop & Browser Agent for bb
 
+[![bb: 0.39+](https://img.shields.io/badge/bb-0.39%2B-2563eb)](https://getbb.app)
+[![License: MIT](https://img.shields.io/badge/license-MIT-15803d)](LICENSE)
+
 A contributor-maintained fork of
 [qwadrox/bb-plugin-desktop-browser-agent](https://github.com/qwadrox/bb-plugin-desktop-browser-agent)
 for [bb](https://getbb.app) agents. It includes two components:
 
-| Component | What it does |
-| --- | --- |
-| **Desktop & Browser Agent** plugin | Connects bb agents to Cua Driver for desktop apps and browser windows, with per-provider routing and tool controls. |
-| **Browser Bridge for bb** extension | Connects Chrome, Brave, Edge or Chromium tabs to the plugin through a local messaging bridge. Offers `browser_*` tools for background tab work. |
+| Component | Version | Purpose and installation |
+| --- | --- | --- |
+| **Desktop & Browser Agent** plugin | **0.6.0** | Desktop/window tools through Cua Driver, routing and tool controls. [Install through bb](#install-the-plugin). |
+| **Browser Bridge for bb** extension | **0.3.0** | Background-tab `browser_*` tools through a local bridge. [Download the unpacked ZIP](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/browser-bridge-for-bb-0.3.0-unpacked.zip). |
 
 This independent fork is not affiliated with or endorsed by the bb team or
-Cua AI. Use the unpacked build below for this fork's extension changes.
+Cua AI. [v0.6.0](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/tag/v0.6.0)
+is the first GitHub release of this contributor-maintained fork.
+
+> **Release downloads:** use the attached `browser-bridge-for-bb-0.3.0-unpacked.zip`
+> and [SHA256SUMS](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/SHA256SUMS).
+> The ZIP is ready to extract and load in Chrome. GitHub's automatic **Source code (zip)**
+> contains repository source and requires a build.
 
 ## Features
 
@@ -34,14 +43,29 @@ is no Windows bridge. Cua Driver setup and platform limits are in the
 
 ### Install the plugin
 
-Install this fork from `main`:
+For a new install matching this release, pin plugin **0.6.0**:
+
+```sh
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-desktop-browser-agent@v0.6.0
+```
+
+Alternatively, choose the tracking `main` branch:
 
 ```sh
 bb plugin install git:https://github.com/TeodorArg/bb-plugin-desktop-browser-agent@main
 ```
 
-For this Git installation, apply compatible changes published to `main` with
-`bb plugin update desktop-browser-agent`.
+Choose one install source. The tag is pinned; the `main` installation tracks
+compatible updates through `bb plugin update desktop-browser-agent`.
+
+### Get or upgrade the extension
+
+Download the [release ZIP](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/browser-bridge-for-bb-0.3.0-unpacked.zip)
+and extract it to a stable folder with `manifest.json` directly inside. No
+build is needed for this asset. For an existing unpacked installation, replace
+the contents of its current loaded folder and click **Reload** on its Chrome
+extension card. See the [step-by-step Chrome upgrade](browser-extension/README.md#upgrade-an-existing-unpacked-installation)
+before changing the installation path.
 
 ### Local builds
 
@@ -64,9 +88,10 @@ PATH="$PWD/node_modules/.bin:$PATH" \
    extension**. Enable **Offer browser_* tools (extension)** and select
    **Install bridge** for the machine running your thread.
 2. Open `chrome://extensions`, `brave://extensions` or `edge://extensions`.
-   Enable **Developer mode**, select **Load unpacked**, and choose this
-   checkout's `browser-extension/dist`. Disable any Web Store copy while using
-   the unpacked build.
+   For a first install, enable **Developer mode**, select **Load unpacked**,
+   and choose the extracted release folder or a source build's
+   `browser-extension/dist`. For an existing unpacked install, use the upgrade
+   steps above. Disable any Web Store copy while using the fork build.
 3. Check that bb's Browser extension card shows a connected browser. Under
    **Provider overrides**, route your intended provider to **Cua Driver**.
    Providers routed to their own tools or to **off** receive none of this

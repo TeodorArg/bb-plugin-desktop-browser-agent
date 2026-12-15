@@ -2,23 +2,103 @@
 
 ## Unreleased
 
-- Added `browser_extract_page` for fixed, read-only public DOM facts as JSON:
-  SEO and social metadata, ordered headings, article text and image references.
-  Results include provenance, per-field coverage, privacy redactions and explicit
-  limits. Forms and account controls are excluded; loading, empty and truncated
-  captures report incomplete coverage.
-- Public input values and select options no longer cause matching page URLs
-  or article text to be redacted. Explicitly private and authentication fields
-  remain filtered.
-- Fixed private head records and repeated private image attributes escaping
-  extraction. Excluded fields report incomplete coverage. URL secret harvesting
-  now covers sentence punctuation and root language metadata without treating
-  public section anchors, textarea defaults or author metadata as secrets.
-  Harvesting uses filtered, assembled text before cleaning returned fields, so
-  excluded inline nodes cannot hide a token from earlier metadata.
-- Extraction now recognizes loading state on article ancestors and preserves
-  words split by inline markup while separating block text, figures, horizontal
-  rules and line breaks.
+## 0.6.0 - 2026-12-15
+
+[![bb: 0.39+](https://img.shields.io/badge/bb-0.39%2B-2563eb)](https://getbb.app)
+[![License: MIT](https://img.shields.io/badge/license-MIT-15803d)](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/LICENSE)
+
+The first GitHub release of this contributor-maintained fork packages structured
+public-page extraction, its text/privacy/coverage corrections, and a built
+extension for manual Chrome installation. It builds on
+[qwadrox/bb-plugin-desktop-browser-agent](https://github.com/qwadrox/bb-plugin-desktop-browser-agent)
+and retains the original MIT copyright notices.
+
+| Component | Version | Distribution |
+| --- | --- | --- |
+| Desktop & Browser Agent plugin | **0.6.0** | Install from the Git tag through bb |
+| Browser Bridge for bb extension | **0.3.0** | [browser-bridge-for-bb-0.3.0-unpacked.zip](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/browser-bridge-for-bb-0.3.0-unpacked.zip) |
+
+Download [SHA256SUMS](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/releases/download/v0.6.0/SHA256SUMS)
+alongside the extension archive. The attached `-unpacked.zip` contains built
+files with `manifest.json` at its root and the pinned key retained. GitHub's
+automatic **Source code (zip)** is repository source and requires a build;
+it is not the ready-to-load extension asset.
+
+### Included in this fork release
+
+- `browser_extract_page`: fixed, read-only public DOM facts as JSON, including
+  SEO/social metadata, ordered headings, selected article/main/body text and
+  image references, with provenance and per-field coverage.
+- Corrections to text boundaries, marked-private metadata handling, URL-secret
+  redaction and coverage for loading content. Ordinary public control values
+  do not become global redaction terms merely because they are form values.
+- [Grouped extraction tests and fixture guides](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/tests/extraction/README.md)
+  distinguish unit, serialized-collector and disposable-browser checks.
+
+### Install the matching plugin
+
+For a new plugin install pinned to **0.6.0**:
+
+```sh
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-desktop-browser-agent@v0.6.0
+```
+
+The tag is pinned. `@main` is a tracking alternative that can differ from this
+release; `bb plugin update desktop-browser-agent` applies compatible tracking
+updates. A plugin installed from a local checkout uses that checkout's rebuild
+and reload flow. See the [plugin setup guide](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/README.md#get-started).
+
+### Install or upgrade in Chrome
+
+1. Download the attached `browser-bridge-for-bb-0.3.0-unpacked.zip` and extract
+   it. No Node.js setup or build is needed for this asset.
+2. For an existing unpacked installation, replace the contents of its **same
+   loaded folder**, keeping `manifest.json` directly inside and the supplied
+   key intact. Click **Reload** on the existing Chrome extension card.
+   For a first install, enable **Developer mode** at `chrome://extensions`,
+   choose **Load unpacked**, and select the extracted folder.
+3. Confirm version **0.3.0** on the Chrome extension card and **Connected to bb**
+   in its popup.
+   Use matching plugin **0.6.0**, set up the bridge/routing and check extraction
+   on an authorized public page using the [extension guide](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/browser-extension/README.md#release-download).
+
+The ZIP preserves ID `apeidchlabamkkpmahikoiingkhdcagf`. Same-folder replacement
+and Reload are the normal upgrade path. If intentionally changing folders,
+follow the guide's [path-change instructions](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/browser-extension/README.md#upgrade-an-existing-unpacked-installation)
+to avoid conflicting locations for that ID; removing an entry clears its local
+preferences. Plugin and extension updates are separate. Keep a Web Store copy
+disabled while using this fork; no custom-method availability is claimed for it.
+
+### Scope and limits
+
+- Requires bb **0.39+** and Chromium engine **116+**. The bridge supports macOS
+  and Linux; macOS is tested, Linux setup remains untested, and there is no
+  Windows bridge. Cua Driver is installed separately for desktop/window tools;
+  extension calls do not require it.
+- Extraction covers the top document, excluding frames and shadow roots, with
+  at most **60,000 JSON characters** and **40,000 visible-text characters**.
+  It does not navigate, fetch resources, return raw HTML or accept arbitrary
+  scripts. Inspect `status`, `coverage`, `truncated`, `redactions` and `errors`:
+  an empty field alone does not prove absence.
+- Privacy filters exclude form values and recognized private regions and
+  sanitize URL credentials, fragments and sensitive parameters. They cannot
+  determine whether every page is public or guarantee removal of all sensitive
+  content. Page data read by an agent may reach its configured AI provider.
+- Extension access and **Ask before sensitive actions** are off by default.
+  Source rebuild instructions require existing dependencies; clean pnpm setup
+  remains unverified. Disposable-browser checks do not confirm activation in a
+  personal browser profile or compatibility with every site.
+
+See the [extraction contract](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/docs/REFERENCE.md#structured-public-page-facts)
+for field definitions, limits and coverage semantics.
+
+### Attribution and license
+
+[MIT license](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/LICENSE).
+Upstream plugin credit and third-party terms are retained in
+[NOTICE.md](https://github.com/TeodorArg/bb-plugin-desktop-browser-agent/blob/v0.6.0/NOTICE.md).
+Cua Driver is a separate runtime from Cua AI, Inc.; its binaries are not bundled.
+This fork is not affiliated with or endorsed by the bb team or Cua AI.
 
 ## 0.5.9 - 2026-12-07
 
